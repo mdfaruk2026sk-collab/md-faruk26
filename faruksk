@@ -1,0 +1,206 @@
+import asyncio
+from pyrogram import Client, filters
+from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, Message
+
+# আপনার দেওয়া সঠিক তথ্যগুলো এখানে বসানো হয়েছে
+BOT_TOKEN = "8781009112:AAE4LGn4JN7zCW1ZNs15GzfGriFQ4yHUc4A"
+API_ID = 38530878
+API_HASH = "20fd1edf150d7dc3421bcf6232dd2e40"
+GROUP_CHAT_ID = -1003949698284
+
+# এডমিন আইডি (এখানে আপনার নিজের টেলিগ্রাম আইডি বসিয়ে নিন, উদাহরণস্বরূপ ১টি দেওয়া হলো)
+ADMIN_ID = 123456789  
+
+# ডাটাবেজ (সহজে বোঝার জন্য ডিকশনারি ব্যবহার করা হয়েছে, বট বন্ধ করলে এটি রিসেট হবে)
+# স্থায়ী করতে চাইলে পরবর্তীতে এখানে SQLite বা Firebase যুক্ত করা যাবে।
+user_data = {}
+
+# মেসেজ প্রতি কত কয়েন কাটবে
+MESSAGE_COST = 50  
+
+app = Client("broadcast_bot", api_id=API_ID, api_hash=API_HASH, bot_token=BOT_TOKEN)
+
+# ইউজার ডাটা চেক বা তৈরি করার ফাংশন
+def check_user(user_id, name):
+    if user_id not in user_data:
+        user_data[user_id] = {
+            "name": name,
+            "balance": 100,  # নতুন ইউজার সাইন-আপ বোনাস ১০০ কয়েন
+            "total_sent": 0
+        }
+
+# ১. স্টার্ট মেনু (/start)
+@app.on_message(filters.command("start") & filters.private)
+async def start_command(client: Client, message: Message):
+    user_id = message.from_user.id
+    name = message.from_user.first_name
+    check_user(user_id, name)
+    
+    welcome_text = (
+        "👋 **আসসালামু আলাইকুম!**\n\n"
+        "আমাদের গ্রুপ প্রমোশন ও আর্নিং বটে আপনাকে স্বাগতম। "
+        "এখানে আপনি কয়েন ব্যবহার করে সরাসরি আমাদের গ্রুপে আপনার বিজ্ঞাপন বা মেসেজ পোস্ট করতে পারবেন!\n\n"
+        f"💵 **প্রতিটি মেসেজের খরচ:** {MESSAGE_COST} কয়েন।"
+    )
+    
+    # বাটন সেটআপ
+    buttons = InlineKeyboardMarkup([
+        [InlineKeyboardButton("📝 এড মেসেজ (Send Msg)", callback_data="add_msg_info")],
+        [InlineKeyboardButton("👤 আমার প্রোফাইল", callback_data="my_profile"), 
+         InlineKeyboardButton("💰 ডিপোজিট (Deposit)", callback_data="deposit")],
+        [InlineKeyboardButton("📞 সাপোর্ট (Support)", callback_data="support_info")]
+    ])
+    
+    await message.reply_text(welcome_text, reply_markup=buttons)
+
+# ২. বাটন ক্লিকের অ্যাকশন (Callback Queries)
+@app.on_callback_query()
+async def handle_buttons(client: Client, callback_query):
+    user_id = callback_query.from_user.id
+    name = callback_query.from_user.first_name
+    check_user(user_id, name)
+    
+    data = callback_query.data
+    
+    # প্রোফাইল বাটন
+    if data == "my_profile":
+        profile_text = (
+            "👤 **আপনার প্রোফাইল তথ্য:**\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            f"👤 নাম: {user_data[user_id]['name']}\n"
+            f"🆔 আইডি: `{user_id}`\n"
+            f"💰 বর্তমান কয়েন: **{user_data[user_id]['balance']} Coins**\n"
+            f"📤 মোট পাঠানো মেসেজ: {user_data[user_id]['total_sent']} টি"
+        )
+        back_btn = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ ব্যাক মেনু", callback_data="back_main")]])
+        await callback_query.message.edit_text(profile_text, reply_markup=back_btn)
+        
+    # এড মেসেজ ইনফো বাটন
+    elif data == "add_msg_info":
+        info_text = (
+            "📝 **গ্রুপে মেসেজ পাঠানোর নিয়ম:**\n\n"
+            f"গ্রুপে মেসেজ পাঠাতে আপনার অ্যাকাউন্টে ন্যূনতম **{MESSAGE_COST} কয়েন** থাকতে হবে।\n\n"
+            "**মেসেজ পাঠানোর নিয়ম:**\n"
+            "ইনবক্সে লিখুন `/send` তারপর একটি স্পেস দিয়ে আপনার মেসেজটি লিখুন।\n\n"
+            "💡 _উদাহরণ:_ `/send আমাদের চ্যানেলটি সাবস্ক্রাইব করুন [লিংক]_"
+        )
+        back_btn = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ ব্যাক মেনু", callback_data="back_main")]])
+        await callback_query.message.edit_text(info_text, reply_markup=back_btn)
+        
+    # ডিপোজিট বাটন
+    elif data == "deposit":
+        deposit_text = (
+            "💰 **কয়েন রিচার্জ / ডিপোজিট সিস্টেম:**\n\n"
+            "💵 **১ টাকা = ১০ কয়েন**\n\n"
+            "বিকাশ/নগদ/রকেট এর মাধ্যমে টাকা জমা দিয়ে কয়েন কিনতে সরাসরি আমাদের এডমিনের সাথে যোগাযোগ করুন। "
+            "টাকা পাঠানোর পর আপনার পেমেন্ট স্ক্রিনশট এবং ইউজার আইডি এডমিনকে দিন।"
+        )
+        btn = InlineKeyboardMarkup([
+            [InlineKeyboardButton("🧑‍💻 যোগাযোগ করুন (Admin)", url="https://t.me/MdFarukOfficial")], # আপনার ইউজারনেম দিতে পারেন
+            [InlineKeyboardButton("⬅️ ব্যাক মেনু", callback_data="back_main")]
+        ])
+        await callback_query.message.edit_text(deposit_text, reply_markup=btn)
+        
+    # সাপোর্ট বাটন
+    elif data == "support_info":
+        support_text = (
+            "📞 **হেল্প ও সাপোর্ট:**\n\n"
+            "বট ব্যবহারে কোনো সমস্যা হলে বা কোনো জিজ্ঞাসা থাকলে আমাদের সাপোর্ট গ্রুপে জয়েন করুন অথবা এডমিনের সাথে সরাসরি কথা বলুন।"
+        )
+        btn = InlineKeyboardMarkup([
+            [InlineKeyboardButton("💬 সাপোর্ট গ্রুপ", url="https://t.me/your_support_group")],
+            [InlineKeyboardButton("⬅️ ব্যাক মেনু", callback_data="back_main")]
+        ])
+        await callback_query.message.edit_text(support_text, reply_markup=btn)
+        
+    # মেইন মেনুতে ফিরে যাওয়া
+    elif data == "back_main":
+        welcome_text = (
+            "👋 **মূল মেনু**\n\n"
+            "নিচের বাটনগুলো ব্যবহার করে আপনার প্রয়োজনীয় অপশনটি সিলেক্ট করুন।"
+        )
+        buttons = InlineKeyboardMarkup([
+            [InlineKeyboardButton("📝 এড মেসেজ (Send Msg)", callback_data="add_msg_info")],
+            [InlineKeyboardButton("👤 আমার প্রোফাইল", callback_data="my_profile"), 
+             InlineKeyboardButton("💰 ডিপোজিট (Deposit)", callback_data="deposit")],
+            [InlineKeyboardButton("📞 সাপোর্ট (Support)", callback_data="support_info")]
+        ])
+        await callback_query.message.edit_text(welcome_text, reply_markup=buttons)
+
+# ৩. কয়েন কেটে গ্রুপে মেসেজ পাঠানোর কমান্ড (/send)
+@app.on_message(filters.command("send") & filters.private)
+async def send_message_to_group(client: Client, message: Message):
+    user_id = message.from_user.id
+    name = message.from_user.first_name
+    check_user(user_id, name)
+    
+    # মেসেজ চেক করা
+    if len(message.command) < 2:
+        await message.reply_text("❌ **ভুল ফরম্যাট!**\nদয়া করে কমান্ডের সাথে আপনার মেসেজটি লিখুন।\n\n**যেমন:** `/send শুভ সকাল সবাইকে`")
+        return
+
+    # ইউজারের ব্যালেন্স চেক করা
+    if user_data[user_id]["balance"] < MESSAGE_COST:
+        await message.reply_text(
+            f"❌ **দুঃখিত!** আপনার পর্যাপ্ত কয়েন নেই।\n"
+            f"আপনার প্রয়োজন: {MESSAGE_COST} কয়েন।\n"
+            f"আপনার বর্তমান ব্যালেন্স: {user_data[user_id]['balance']} কয়েন।\n\n"
+            "👉 কয়েন কিনতে **ডিপোজিট** অপশনটি দেখুন।"
+        )
+        return
+
+    text_to_send = message.text.split(None, 1)[1]
+    
+    # গ্রুপে পাঠানোর জন্য সুন্দর ফরম্যাট
+    formatted_msg = (
+        "📢 **নতুন প্রমোশন মেসেজ**\n"
+        "━━━━━━━━━━━━━━━━━━━━\n\n"
+        f"{text_to_send}\n\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        f"👤 **বিজ্ঞাপনদাতা:** {name}"
+    )
+
+    try:
+        # গ্রুপে মেসেজ পাঠানো
+        await client.send_message(chat_id=GROUP_CHAT_ID, text=formatted_msg)
+        
+        # কয়েন কেটে নেওয়া এবং হিসাব আপডেট
+        user_data[user_id]["balance"] -= MESSAGE_COST
+        user_data[user_id]["total_sent"] += 1
+        
+        await message.reply_text(
+            f"✅ **মেসেজটি সফলভাবে গ্রুপে পোস্ট করা হয়েছে!**\n"
+            f"💰 আপনার অ্যাকাউন্ট থেকে `{MESSAGE_COST}` কয়েন কাটা হয়েছে।\n"
+            f"📉 বর্তমান ব্যালেন্স: `{user_data[user_id]['balance']}` কয়েন।"
+        )
+    except Exception as e:
+        await message.reply_text(f"❌ মেসেজ পাঠানো যায়নি। ভুল: {e}\n(নিশ্চিত করুন বটটি গ্রুপে এডমিন আছে)")
+
+# ৪. এডমিন প্যানেল: কয়েন অ্যাড করার কমান্ড (শুধু এডমিনের জন্য)
+# ফরম্যাট: /addcoin [user_id] [amount] -> উদাহরণ: /addcoin 123456789 500
+@app.on_message(filters.command("addcoin") & filters.user(ADMIN_ID))
+async def add_coin_admin(client: Client, message: Message):
+    try:
+        if len(message.command) < 3:
+            await message.reply_text("❌ ফরম্যাট: `/addcoin [ইউজার আইডি] [কয়েনের পরিমাণ]`")
+            return
+            
+        target_user = int(message.command[1])
+        amount = int(message.command[2])
+        
+        if target_user in user_data:
+            user_data[target_user]["balance"] += amount
+            await message.reply_text(f"✅ সফলভাবে ইউজার `{target_user}` কে `{amount}` কয়েন দেওয়া হয়েছে।")
+            # ইউজারকে নোটিফিকেশন পাঠানো
+            try:
+                await client.send_message(chat_id=target_user, text=f"🎉 **এডমিন আপনাকে {amount} কয়েন দিয়েছেন!**\nআপনার বর্তমান ব্যালেন্স: {user_data[target_user]['balance']} কয়েন।")
+            except:
+                pass
+        else:
+            await message.reply_text("❌ এই ইউজারটি বটের ডাটাবেজে নেই (ইউজারকে বটটি অন্তত একবার /start করতে হবে)।")
+            
+    except Exception as e:
+        await message.reply_text(f"এরর: {e}")
+
+print("🤖 বটটি সফলভাবে চালু হয়েছে...")
+app.run()
